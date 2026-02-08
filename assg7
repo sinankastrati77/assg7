@@ -165,10 +165,10 @@ def ask_one_question(qobj):
         print("Invalid input. Try again.")
 
     if selected_value == qobj["correct"]:
-        print("✅ Correct!")
+        print(" Correct!")
         return 1
     else:
-        print(f"❌ Wrong. Correct answer: {qobj['correct']}")
+        print(f" Wrong. Correct answer: {qobj['correct']}")
         return 0
 
 
@@ -225,11 +225,11 @@ def main():
     print(f"{p2}: {score2}/5")
 
     if score1 > score2:
-        print(f"🏆 Winner: {p1}")
+        print(f" Winner: {p1}")
     elif score2 > score1:
-        print(f"🏆 Winner: {p2}")
+        print(f" Winner: {p2}")
     else:
-        print("🤝 It's a tie!")
+        print(" It's a tie!")
 
 
 if __name__ == "__main__":

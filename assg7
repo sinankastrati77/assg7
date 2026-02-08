@@ -1,0 +1,236 @@
+import random
+import json
+import urllib.request
+
+
+quiz_questions = [
+    ("What is the largest country in the world by land area?", "Russia", "Canada", "China", "United States"),
+    ("What is the capital of Australia?", "Canberra", "Sydney", "Melbourne", "Brisbane"),
+    ("Which planet is known as the Red Planet?", "Mars", "Jupiter", "Venus", "Saturn"),
+    ("What is the chemical symbol for water?", "H2O", "CO2", "O2", "NaCl"),
+    ("Who invented the telephone?", "Alexander Graham Bell", "Thomas Edison", "Nikola Tesla", "Guglielmo Marconi"),
+    ("How many bones are in the adult human body?", "206", "180", "250", "189"),
+    ("Which is the largest ocean on Earth?", "Pacific Ocean", "Atlantic Ocean", "Indian Ocean", "Arctic Ocean"),
+    ("Which country is known as the Land of the Rising Sun?", "Japan", "China", "Thailand", "Vietnam"),
+    ("What is the national fruit of India?", "Mango", "Banana", "Apple", "Grape"),
+    ("In which sport is the term 'love' used?", "Tennis", "Soccer", "Basketball", "Golf"),
+    ("Who painted the Mona Lisa?", "Leonardo da Vinci", "Vincent van Gogh", "Pablo Picasso", "Claude Monet"),
+    ("Which is the smallest continent in the world?", "Australia", "Europe", "South America", "Antarctica"),
+    ("How many colours are there in a rainbow?", "Seven", "Five", "Eight", "Ten"),
+    ("What is the currency of Japan?", "Yen", "Won", "Yuan", "Dollar"),
+    ("What is the freezing point of water in Celsius?", "0°C", "32°C", "100°C", "-10°C"),
+    ("Which is the fastest land animal?", "Cheetah", "Lion", "Horse", "Gazelle"),
+    ("How many days are there in a leap year?", "366", "365", "360", "364"),
+    ("What is the longest river in the world?", "Nile", "Amazon", "Mississippi", "Yangtze"),
+    ("Which animal is known as the Ship of the Desert?", "Camel", "Elephant", "Horse", "Llama"),
+    ("Which is the hardest natural substance on Earth?", "Diamond", "Gold", "Iron", "Quartz"),
+]
+
+
+
+def fetch_text(url):
+    """Download text from a URL using only the standard library."""
+    with urllib.request.urlopen(url) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+def try_parse_questions_from_text(text):
+    """
+    Supports:
+    1) Pure JSON (list of objects)
+    2) JS file that contains a JSON-like array in it (extracts the first [...] block)
+    """
+    # 1) Try direct JSON
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+
+    
+    start = text.find("[")
+    end = text.rfind("]")
+    if start != -1 and end != -1 and end > start:
+        chunk = text[start:end + 1]
+        try:
+            return json.loads(chunk)
+        except Exception:
+            return None
+
+    return None
+
+
+def normalize_loaded_questions(data):
+    """
+    Normalizes loaded data into this internal format:
+    [
+      {"question": "...", "options": ["...","...","...","..."], "correct": "..."},
+      ...
+    ]
+    Accepts common formats like:
+    - {"question": "...", "choices": [...], "answer": "..."}
+    - {"question": "...", "A": "...", "B": "...", "C": "...", "D": "...", "answer": "A"}
+    """
+    normalized = []
+
+    if not isinstance(data, list):
+        return normalized
+
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+
+        q = item.get("question") or item.get("q") or item.get("text")
+        if not q:
+            continue
+
+       
+        if "choices" in item and "answer" in item and isinstance(item["choices"], list):
+            opts = [str(x) for x in item["choices"]]
+            ans = str(item["answer"])
+            # If answer is a letter like "A", map it
+            if ans.upper() in ["A", "B", "C", "D"] and len(opts) >= 4:
+                idx = ord(ans.upper()) - ord("A")
+                if 0 <= idx < len(opts):
+                    correct = opts[idx]
+                else:
+                    correct = ans
+            else:
+                correct = ans
+
+            if len(opts) >= 2:
+                normalized.append({"question": str(q), "options": opts, "correct": correct})
+            continue
+
+        
+        letters = ["A", "B", "C", "D"]
+        if all(k in item for k in letters) and "answer" in item:
+            opts = [str(item[k]) for k in letters]
+            ans = str(item["answer"]).upper()
+            if ans in letters:
+                correct = opts[ord(ans) - ord("A")]
+                normalized.append({"question": str(q), "options": opts, "correct": correct})
+            continue
+
+    return normalized
+
+
+def load_questions_from_url(url):
+    text = fetch_text(url)
+    data = try_parse_questions_from_text(text)
+    if data is None:
+        return []
+    return normalize_loaded_questions(data)
+
+
+
+    internal = []
+    for t in tuple_questions:
+        question = t[0]
+        correct = t[1]
+        wrongs = list(t[2:])
+        options = [correct] + wrongs
+        internal.append({"question": question, "options": options, "correct": correct})
+    return internal
+
+
+def ask_one_question(qobj):
+    """
+    Shuffles options using random.shuffle.
+    User can answer by typing A/B/C/D or 1/2/3/4.
+    We compare the selected OPTION VALUE, not the position.
+    """
+    print("\n" + qobj["question"])
+
+    options = list(qobj["options"])  # convert to list before shuffling
+    random.shuffle(options)
+
+    labels = ["A", "B", "C", "D"]
+    for i in range(len(options)):
+        print(f"  {labels[i]}. {options[i]}")
+
+    while True:
+        choice = input("Your answer (A-D or 1-4): ").strip().upper()
+
+        if choice in ["1", "2", "3", "4"]:
+            idx = int(choice) - 1
+            if 0 <= idx < len(options):
+                selected_value = options[idx]
+                break
+
+        if choice in labels[:len(options)]:
+            idx = ord(choice) - ord("A")
+            selected_value = options[idx]
+            break
+
+        print("Invalid input. Try again.")
+
+    if selected_value == qobj["correct"]:
+        print("✅ Correct!")
+        return 1
+    else:
+        print(f"❌ Wrong. Correct answer: {qobj['correct']}")
+        return 0
+
+
+def play_round(player_name, all_questions, num_questions=5):
+    print(f"\n==============================")
+    print(f"{player_name}'s turn!")
+    print(f"==============================")
+
+    selected = random.sample(all_questions, k=num_questions)
+    score = 0
+    for q in selected:
+        score += ask_one_question(q)
+
+    print(f"\n{player_name} score: {score}/{num_questions}")
+    return score
+
+
+
+def main():
+    # Step 3 URL (note: the one given may be 404; code handles fallback)
+    url = "https://raw.githubusercontent.com/mehmetmeral/quiz_questions/main/questions.js"
+
+    use_url = input("Load questions from GitHub URL? (y/n): ").strip().lower()
+
+    questions_internal = []
+    if use_url == "y":
+        try:
+            questions_internal = load_questions_from_url(url)
+            if not questions_internal:
+                print("Could not load/parse questions from URL. Using built-in questions instead.")
+        except Exception as e:
+            print("Error loading from URL:", e)
+            print("Using built-in questions instead.")
+
+    if not questions_internal:
+        questions_internal = convert_tuple_questions_to_internal(quiz_questions)
+
+  
+    p1 = input("\nPlayer 1 name: ").strip()
+    p2 = input("Player 2 name: ").strip()
+
+    if p1 == "":
+        p1 = "Player 1"
+    if p2 == "":
+        p2 = "Player 2"
+
+    score1 = play_round(p1, questions_internal, num_questions=5)
+    score2 = play_round(p2, questions_internal, num_questions=5)
+
+    print("\n==============================")
+    print("FINAL RESULT")
+    print("==============================")
+    print(f"{p1}: {score1}/5")
+    print(f"{p2}: {score2}/5")
+
+    if score1 > score2:
+        print(f"🏆 Winner: {p1}")
+    elif score2 > score1:
+        print(f"🏆 Winner: {p2}")
+    else:
+        print("🤝 It's a tie!")
+
+
+if __name__ == "__main__":
+    main()
